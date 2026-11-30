@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import 'heroui-native/styles';
+
+@source './node_modules/heroui-native/lib';
+
+@theme {
+    --color-stock-primary: #19233C;
+    --color-stock-primary-dark: #303D5C;
+    --color-stock-accent: #B8A9E8;
+    --color-stock-secondary: #EAE5FA;
+    --color-stock-background: #F6F7FC;
+    --color-stock-surface: #FFFFFF;
+    --color-stock-text: #20283E;
+    --color-stock-muted: #687187;
+    --color-stock-success: #27845D;
+    --color-stock-danger: #B83A3A;
+}
