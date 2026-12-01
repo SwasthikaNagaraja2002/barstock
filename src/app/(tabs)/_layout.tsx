@@ -1,28 +1,84 @@
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { Tabs } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
+        headerShown: false,
+
         tabBarActiveTintColor: '#19233C',
-        tabBarInactiveTintColor: '#687187',
+        tabBarInactiveTintColor: '#EAE5FA',
+
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: '#EAE5FA',
+          position: 'absolute',
+          bottom: Math.max(insets.bottom, 12),
+          marginHorizontal: 16,
+          height: 64,
+          borderRadius: 999,
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
+          paddingHorizontal: 5,
+          paddingTop: 5,
+          paddingBottom: 5,
+          elevation: 0,
+          overflow: 'hidden',
+        },
+
+        tabBarBackground: () => (
+          <View style={styles.glassContainer}>
+            <BlurView
+              intensity={80}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+
+            <View style={styles.midnightOverlay} />
+          </View>
+        ),
+
+        tabBarItemStyle: {
+          borderRadius: 30,
+          marginHorizontal: 2,
+          overflow: 'hidden',
+        },
+
+        tabBarActiveBackgroundColor: '#B8A9E8',
+
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: '600',
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Stock',
-          headerShown: false,
-          tabBarIcon: ({ focused, size }) => (
+          title: 'Home',
+          tabBarIcon: ({ focused }) => (
             <Ionicons
-              name="beer"
-              color={focused ? '#19233C' : '#687187'}
-              size={size}
+              name={focused ? 'home' : 'home-outline'}
+              size={21}
+              color={focused ? '#19233C' : '#EAE5FA'}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
+        name="stock-count"
+        options={{
+          title: 'Stock Count',
+          tabBarIcon: ({ focused }) => (
+            <Ionicons
+              name={focused ? 'clipboard' : 'clipboard-outline'}
+              size={21}
+              color={focused ? '#19233C' : '#EAE5FA'}
             />
           ),
         }}
@@ -31,12 +87,12 @@ export default function TabLayout() {
       <Tabs.Screen
         name="catalogue"
         options={{
-          title: 'Catalogue',
-          tabBarIcon: ({ focused, size }) => (
+          title: 'Products',
+          tabBarIcon: ({ focused }) => (
             <Ionicons
-              name="search"
-              color={focused ? '#19233C' : '#687187'}
-              size={size}
+              name={focused ? 'cube' : 'cube-outline'}
+              size={21}
+              color={focused ? '#19233C' : '#EAE5FA'}
             />
           ),
         }}
@@ -46,11 +102,11 @@ export default function TabLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ focused, size }) => (
+          tabBarIcon: ({ focused }) => (
             <Ionicons
-              name="stats-chart"
-              color={focused ? '#19233C' : '#687187'}
-              size={size}
+              name={focused ? 'stats-chart' : 'stats-chart-outline'}
+              size={21}
+              color={focused ? '#19233C' : '#EAE5FA'}
             />
           ),
         }}
@@ -58,3 +114,18 @@ export default function TabLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  glassContainer: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 40,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+  },
+
+  midnightOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(25, 35, 60, 0.88)',
+  },
+});

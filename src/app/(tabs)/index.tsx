@@ -1,9 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { Button } from 'heroui-native';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
+
+  const router = useRouter();
   return (
     <SafeAreaView edges={['top']}
     className="flex-1 ng-stock-background"
@@ -12,7 +15,7 @@ export default function HomeScreen() {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         padding: 20,
-        paddingBottom: 30,
+        paddingBottom: 140,
         gap: 20,
       }}
       >
@@ -69,7 +72,7 @@ export default function HomeScreen() {
 
           <Button
           className="bg-stock-accent rounded-xl"
-          onPress={() => console.log('Start new stocktake')}
+          onPress={() => router.push('/(tabs)/stock-count')}
           >
             <Ionicons
             name="add"
@@ -136,7 +139,7 @@ export default function HomeScreen() {
 
         {/*Current Stocktake Card*/}
         <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
-          
+
           <View className="flex-row items-center justify-between">
 
             <Text className="text-base font-semibold text-stock-primary">
@@ -177,6 +180,59 @@ export default function HomeScreen() {
               Continue Draft
             </Button.Label>
           </Button>
+
+        </View>
+
+        {/*Recent Stocktakes Card+*/}
+        <View className="gap-3">
+
+          <View className="flex-row items-center justify-between">
+
+            <Text className="text-lg font-semibold text-stock-primary">
+              Recent stocktakes
+            </Text>
+
+            <Text className="text-sm font-medium text-stock-muted">
+              View all
+            </Text>
+
+          </View>
+
+          <View className="bg-white rounded-2xl p-4 border border-gray-200 gap-4">
+            {['01 November 2026', '15 November 2026'].map((date) => (
+              <View 
+                key={date}
+                className="flex-row items-center gap-3"
+                >
+                  <View className="bg-stock-secondary rounded-xl p-3">
+                    <Ionicons
+                    name="checkmark-circle-outline"
+                    size={24}
+                    color="#19233C"
+                    />
+                  </View>
+            ``````
+                  <View className="flex-1">
+
+                    <Text className="font-semibold text-stock-primary">
+                      {date}
+                    </Text>
+
+                    <Text className="text-xs text-stock-muted mt-1">
+                      5 products · 3 locations
+                    </Text>
+
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward-outline"
+                    size={20}
+                    color="#687187"
+                  />
+
+                  </View>
+            ))}
+          </View>
 
         </View>
 
