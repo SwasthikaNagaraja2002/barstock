@@ -17,6 +17,7 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Stock',
+          headerShown: false,
           tabBarIcon: ({ focused, size }) => (
             <Ionicons
               name="beer"
