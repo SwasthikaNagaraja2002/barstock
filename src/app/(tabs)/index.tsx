@@ -1,108 +1,276 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Button } from 'heroui-native';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-export default function HomeScreen() {
+import {
+  loadItems,
+  loadStocktakes,
+  saveStocktakes,
+} from '../../storage';
+import { StockItem, StockLocation, Stocktake } from '../../types';
 
+const LOCATIONS: StockLocation[] = [
+  'Upstairs Bar',
+  'Downstairs Bar',
+  'Spirit Room',
+];
+
+export default function HomeScreen() {
   const router = useRouter();
+
+  const [products, setProducts] = useState<StockItem[]>([]);
+  const [stocktakes, setStocktakes] = useState<Stocktake[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  // Refresh data whenever the Home page is opened
+  useFocusEffect(
+    useCallback(() => {
+      async function loadData() {
+        try {
+          setLoading(true);
+
+          const [savedProducts, savedStocktakes] =
+            await Promise.all([
+              loadItems(),
+              loadStocktakes(),
+            ]);
+
+          setProducts(savedProducts);
+          setStocktakes(savedStocktakes);
+        } catch {
+          Alert.alert(
+            'Error',
+            'Unable to load stocktake information.'
+          );
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      loadData();
+    }, [])
+  );
+
+  // Find the active stocktake
+  const activeDraft = stocktakes.find(
+    item => item.status === 'draft'
+  );
+
+  // Count locations where every product has been counted
+  const countedLocations = activeDraft
+    ? LOCATIONS.filter(location =>
+          activeDraft.counts.some(
+            count =>
+              count.location === location
+          )
+      ).length
+    : 0;
+
+  // Calculate progress percentage
+  const progress =
+    (countedLocations / LOCATIONS.length) * 100;
+
+  // Get the two most recent completed stocktakes
+  const recentStocktakes = stocktakes
+    .filter(item => item.status === 'completed')
+    .sort(
+      (a, b) =>
+        new Date(b.closingDate ?? b.openingDate).getTime() -
+        new Date(a.closingDate ?? a.openingDate).getTime()
+    )
+    .slice(0, 2);
+
+  // Format dates for display
+  function formatDate(date: string) {
+    return new Date(date).toLocaleDateString('en-IE', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
+  // Start a new stocktake
+  async function startNewStocktake() {
+    if (creating) return;
+
+    try {
+      setCreating(true);
+
+      const savedStocktakes = await loadStocktakes();
+
+      const existingDraft = savedStocktakes.find(
+        item => item.status === 'draft'
+      );
+
+      // Prevent duplicate drafts
+      if (existingDraft) {
+        router.push('/(tabs)/stock-count');
+        return;
+      }
+
+      if (products.length === 0) {
+        Alert.alert(
+          'No products',
+          'Add products to your catalogue before starting a stocktake.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Add Products',
+              onPress: () => router.push('/(tabs)/catalogue'),
+            },
+          ]
+        );
+        return;
+      }
+
+      const newStocktake: Stocktake = {
+        id: Date.now().toString(),
+        openingDate: new Date().toISOString(),
+        status: 'draft',
+        counts: [],
+      };
+
+      const updatedStocktakes = [
+        ...savedStocktakes,
+        newStocktake,
+      ];
+
+      await saveStocktakes(updatedStocktakes);
+
+      setStocktakes(updatedStocktakes);
+
+      router.push('/(tabs)/stock-count');
+    } catch {
+      Alert.alert(
+        'Error',
+        'Unable to create a new stocktake.'
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View className="flex-1 items-center justify-center bg-stock-background">
+        <ActivityIndicator size="large" color="#19233C" />
+      </View>
+    );
+  }
+
   return (
-    <SafeAreaView edges={['top']}
-    className="flex-1 ng-stock-background"
+    <SafeAreaView
+      edges={['top']}
+      className="flex-1 bg-stock-background"
     >
       <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{
-        padding: 20,
-        paddingBottom: 140,
-        gap: 20,
-      }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
+          padding: 20,
+          paddingBottom: 150,
+          gap: 20,
+        }}
       >
-        {/*Page Header*/}
+        {/* Page Header */}
         <View className="flex-row items-center justify-between">
-
           <View>
             <Text className="text-3xl font-bold text-stock-primary">
               StockSmart
-            </Text> 
+            </Text>
 
             <Text className="text-xs text-stock-muted mt-1">
               BAR INVENTORY
-            </Text> 
+            </Text>
           </View>
 
           <View className="bg-stock-secondary rounded-2xl p-3">
             <Ionicons
-            name="wine-outline"
-            size={26}
-            color="#19233C"
+              name="wine-outline"
+              size={26}
+              color="#19233C"
             />
           </View>
-
         </View>
 
-        {/*Welcome Section*/}
+        {/* Welcome Section */}
         <View>
           <Text className="text-xl font-semibold text-stock-primary">
-            Ready for a fresh count?
+            {activeDraft
+              ? 'Ready to continue?'
+              : 'Ready for a fresh count?'}
           </Text>
 
           <Text className="text-sm text-stock-muted mt-1">
-            Let's organize your stock.
+            {activeDraft
+              ? 'Pick up where you left off.'
+              : "Let's organize your stock."}
           </Text>
         </View>
 
-        {/*Start stocktake Card*/}
+        {/* Start Stocktake Card */}
         <View className="bg-stock-primary rounded-2xl p-4 gap-4">
-
           <View className="flex-row items-center justify-between">
-
             <Text className="text-lg font-semibold text-white">
               Know what's on hand.
             </Text>
 
             <Ionicons
-            name="clipboard-outline"
-            size={24}
-            color="#B8A9E8"
+              name="clipboard-outline"
+              size={24}
+              color="#B8A9E8"
             />
-
           </View>
 
           <Button
-          className="bg-stock-accent rounded-xl"
-          onPress={() => router.push('/(tabs)/stock-count')}
+            className="bg-stock-accent rounded-xl"
+            onPress={startNewStocktake}
+            isDisabled={creating}
           >
             <Ionicons
-            name="add"
-            size={20}
-            color="#19233C"
+              name={activeDraft ? 'arrow-forward-outline' : 'add'}
+              size={20}
+              color="#19233C"
             />
 
             <Button.Label className="text-stock-primary font-semibold">
-              Start New Stocktake
+              {creating
+                ? 'Starting...'
+                : activeDraft
+                  ? 'Resume Stocktake'
+                  : 'Start New Stocktake'}
             </Button.Label>
           </Button>
-          
         </View>
 
-        {/*Statistics Cards */}
+        {/* Statistics Cards */}
         <View className="flex-row gap-3">
 
-          {/*Total Products Card */}
-          <View className="flex-1 bg-white rounded-2xl p-4 border border-gray-200">
+          {/* Total Products */}
+          <TouchableOpacity
+            className="flex-1 bg-white rounded-2xl p-4 border border-gray-200"
+            onPress={() => router.push('/(tabs)/catalogue')}
+          >
             <View className="flex-row items-center justify-between">
-
               <Text className="text-3xl font-bold text-stock-primary">
-                5
+                {products.length}
               </Text>
 
               <View className="bg-stock-secondary rounded-xl p-2">
                 <Ionicons
-                name="cube-outline"
-                size={24}
-                color="#19233C"
+                  name="cube-outline"
+                  size={24}
+                  color="#19233C"
                 />
               </View>
             </View>
@@ -110,21 +278,20 @@ export default function HomeScreen() {
             <Text className="text-sm text-stock-muted mt-3">
               Total products
             </Text>
-          </View>
+          </TouchableOpacity>
 
-          {/*Total Locations Card*/}
+          {/* Total Locations */}
           <View className="flex-1 bg-white rounded-2xl p-4 border border-gray-200">
             <View className="flex-row items-center justify-between">
-
               <Text className="text-3xl font-bold text-stock-primary">
-                3
+                {LOCATIONS.length}
               </Text>
 
               <View className="bg-stock-secondary rounded-xl p-2">
                 <Ionicons
-                name="location-outline"
-                size={24}
-                color="#19233C"
+                  name="location-outline"
+                  size={24}
+                  color="#19233C"
                 />
               </View>
             </View>
@@ -132,110 +299,164 @@ export default function HomeScreen() {
             <Text className="text-sm text-stock-muted mt-3">
               Locations
             </Text>
-
           </View>
-
         </View>
 
-        {/*Current Stocktake Card*/}
-        <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
-
-          <View className="flex-row items-center justify-between">
-
-            <Text className="text-base font-semibold text-stock-primary">
-              This week's stocktake
-            </Text>
-
-            <View className="bg-stock-secondary rounded-full px-3 py-1">
-              <Text className="text-xs font-medium text-stock-primary">
-                Draft
+        {/* Current Stocktake Card */}
+        {activeDraft ? (
+          <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
+            <View className="flex-row items-center justify-between">
+              <Text className="text-base font-semibold text-stock-primary">
+                Current stocktake
               </Text>
+
+              <View className="bg-stock-secondary rounded-full px-3 py-1">
+                <Text className="text-xs font-medium text-stock-primary">
+                  Draft
+                </Text>
+              </View>
             </View>
 
+            <Text className="text-xs text-stock-muted">
+              Started {formatDate(activeDraft.openingDate)}
+            </Text>
+
+            <Text className="text-sm text-stock-muted">
+              {countedLocations} of {LOCATIONS.length} locations counted
+            </Text>
+
+            {/* Progress Bar */}
+            <View className="h-2 bg-stock-secondary rounded-full overflow-hidden">
+              <View
+                className="h-full bg-stock-primary rounded-full"
+                style={{ width: `${progress}%` }}
+              />
+            </View>
+
+            <Button
+              className="bg-stock-secondary rounded-xl"
+              onPress={() => router.push('/(tabs)/stock-count')}
+            >
+              <Ionicons
+                name="arrow-forward-outline"
+                size={20}
+                color="#19233C"
+              />
+
+              <Button.Label className="text-stock-primary font-semibold">
+                Continue Draft
+              </Button.Label>
+            </Button>
           </View>
+        ) : (
+          <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
+            <View className="flex-row items-center gap-3">
+              <View className="bg-stock-secondary rounded-xl p-3">
+                <Ionicons
+                  name="clipboard-outline"
+                  size={24}
+                  color="#19233C"
+                />
+              </View>
 
-          <Text className="text-sm text-stock-muted">
-            2 of 3 locations counted
-          </Text>
+              <View className="flex-1">
+                <Text className="text-base font-semibold text-stock-primary">
+                  No active stocktake
+                </Text>
 
-          {/* Progress Bar*/}
-          <View className="h-2 bg-stock-secondary rounded-full overflow-hidden">
-            <View
-            className="h-full bg-stock-primary rounded-full"
-            style={{ width: '66.67%' }}
-            />
+                <Text className="text-sm text-stock-muted mt-1">
+                  Start a new stocktake when you're ready.
+                </Text>
+              </View>
+            </View>
           </View>
+        )}
 
-          <Button 
-          className="bg-stock-secondary rounded-xl"
-          onPress={() => console.log('COntinue draft')}
-          >
-            <Ionicons
-            name="arrow-forward-outline"
-            size={20}
-            color="#19233C"
-            />
-
-            <Button.Label className="text-stock-primary font-semibold">
-              Continue Draft
-            </Button.Label>
-          </Button>
-
-        </View>
-
-        {/*Recent Stocktakes Card+*/}
+        {/* Recent Stocktakes */}
         <View className="gap-3">
-
           <View className="flex-row items-center justify-between">
-
             <Text className="text-lg font-semibold text-stock-primary">
               Recent stocktakes
             </Text>
 
-            <Text className="text-sm font-medium text-stock-muted">
-              View all
-            </Text>
-
+            <TouchableOpacity
+              onPress={() => router.push('/(tabs)/dashboard')}
+            >
+              <Text className="text-sm font-medium text-stock-muted">
+                View all
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          <View className="bg-white rounded-2xl p-4 border border-gray-200 gap-4">
-            {['01 November 2026', '15 November 2026'].map((date) => (
-              <View 
-                key={date}
-                className="flex-row items-center gap-3"
-                >
-                  <View className="bg-stock-secondary rounded-xl p-3">
+          {recentStocktakes.length > 0 ? (
+            <View className="bg-white rounded-2xl p-4 border border-gray-200 gap-4">
+              {recentStocktakes.map(stocktake => {
+                const productCount = new Set(
+                  stocktake.counts.map(count => count.productId)
+                ).size;
+
+                const locationCount = new Set(
+                  stocktake.counts.map(count => count.location)
+                ).size;
+
+                return (
+                  <TouchableOpacity
+                    key={stocktake.id}
+                    className="flex-row items-center gap-3"
+                    onPress={() =>
+                      router.push('/(tabs)/dashboard')
+                    }
+                  >
+                    <View className="bg-stock-secondary rounded-xl p-3">
+                      <Ionicons
+                        name="checkmark-circle-outline"
+                        size={24}
+                        color="#19233C"
+                      />
+                    </View>
+
+                    <View className="flex-1">
+                      <Text className="font-semibold text-stock-primary">
+                        {formatDate(
+                          stocktake.closingDate ??
+                          stocktake.openingDate
+                        )}
+                      </Text>
+
+                      <Text className="text-xs text-stock-muted mt-1">
+                        {productCount} products · {locationCount} locations
+                      </Text>
+                    </View>
+
                     <Ionicons
-                    name="checkmark-circle-outline"
-                    size={24}
-                    color="#19233C"
+                      name="chevron-forward-outline"
+                      size={20}
+                      color="#687187"
                     />
-                  </View>
-            ``````
-                  <View className="flex-1">
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ) : (
+            <View className="bg-white rounded-2xl p-6 border border-gray-200 items-center gap-3">
+              <View className="bg-stock-secondary rounded-2xl p-4">
+                <Ionicons
+                  name="time-outline"
+                  size={32}
+                  color="#19233C"
+                />
+              </View>
 
-                    <Text className="font-semibold text-stock-primary">
-                      {date}
-                    </Text>
+              <Text className="text-base font-semibold text-stock-primary">
+                No completed stocktakes
+              </Text>
 
-                    <Text className="text-xs text-stock-muted mt-1">
-                      5 products · 3 locations
-                    </Text>
-
-                  </View>
-
-                  <Ionicons
-                    name="chevron-forward-outline"
-                    size={20}
-                    color="#687187"
-                  />
-
-                  </View>
-            ))}
-          </View>
-
+              <Text className="text-sm text-stock-muted text-center">
+                Your stocktake history will appear here once you complete your first count.
+              </Text>
+            </View>
+          )}
         </View>
-
       </ScrollView>
     </SafeAreaView>
   );
