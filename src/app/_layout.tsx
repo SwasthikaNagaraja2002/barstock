@@ -13,13 +13,20 @@ export default function RootLayout() {
           name="(tabs)" 
           options={{ headerShown: false }} 
           />
+          
            <Stack.Screen
             name="item-form"
             options={{ title: 'Stock Item' }}
           />
+          
           <Stack.Screen
           name="ingredient"
           options={{ title: 'Ingredient' }}
+          />
+
+          <Stack.Screen
+          name="deliveries"
+          options={{ headerShown: false }}
           />
         </Stack>
       </HeroUINativeProvider>
