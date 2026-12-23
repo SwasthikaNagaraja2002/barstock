@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Button } from 'heroui-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -33,6 +33,8 @@ function getToday() {
 export default function DeliveriesScreen() {
   const router = useRouter();
 
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  
   const [products, setProducts] = useState<StockItem[]>([]);
   const [selectedProduct, setSelectedProduct] =
     useState<StockItem | null>(null);
@@ -211,13 +213,83 @@ setDeliveries(savedDeliveries);
       setDate(getToday());
     }
 
-  if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-stock-background">
-        <ActivityIndicator size="large" color="#19233C" />
-      </View>
-    );
-  }
+        // Edit an existing delivery
+    function editDelivery(delivery: Delivery) {
+      const product = products.find(
+        item => item.id === delivery.productId
+      );
+
+      if (!product) {
+        Alert.alert(
+          'Product unavailable',
+          'This product no longer exists in the catalogue.'
+        );
+        return;
+      }
+
+      setEditingId(delivery.id);
+      setSelectedProduct(product);
+      setDate(delivery.date);
+      setCases(String(delivery.cases));
+      setBottles(String(delivery.bottles));
+      setShowProducts(false);
+      setSearch('');
+
+      scrollRef.current?.scrollTo({
+      y: 0,
+      animated: true,
+    });
+    }
+
+    // Delete an existing delivery
+    function deleteDelivery(id: string) {
+      if (saving) return;
+
+      Alert.alert(
+        'Delete delivery',
+        'Are you sure you want to delete this delivery?',
+        [
+          {
+            text: 'Cancel',
+            style: 'cancel',
+          },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                setSaving(true);
+
+                const existingDeliveries = await loadDeliveries();
+
+                const updatedDeliveries = existingDeliveries.filter(
+                  delivery => delivery.id !== id
+                );
+
+                await saveDeliveries(updatedDeliveries);
+                setDeliveries(updatedDeliveries);
+
+                if (editingId === id) {
+                  resetForm();
+                }
+              } catch {
+                Alert.alert('Error', 'Unable to delete delivery.');
+              } finally {
+                setSaving(false);
+              }
+            },
+          },
+        ]
+      );
+    }
+
+      if (loading) {
+        return (
+          <View className="flex-1 items-center justify-center bg-stock-background">
+            <ActivityIndicator size="large" color="#19233C" />
+          </View>
+        );
+      }
 
   return (
       <SafeAreaView
@@ -228,6 +300,7 @@ setDeliveries(savedDeliveries);
         }}
     >
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
         automaticallyAdjustKeyboardInsets={true}
         keyboardShouldPersistTaps="handled"
@@ -274,7 +347,7 @@ setDeliveries(savedDeliveries);
         {/* Introduction */}
         <View className="bg-stock-primary rounded-2xl p-5 gap-2">
           <Text className="text-xl font-semibold text-white">
-            Record a delivery
+            {editingId ? 'Edit delivery' : 'Record a delivery'}
           </Text>
 
           <Text className="text-sm text-stock-secondary">
@@ -477,10 +550,158 @@ setDeliveries(savedDeliveries);
             />
 
             <Button.Label className="font-semibold text-stock-primary">
-              {saving ? 'Saving...' : 'Save Delivery'}
+              {saving
+                ? 'Saving...'
+                : editingId
+                  ? 'Update Delivery'
+                  : 'Save Delivery'}
             </Button.Label>
           </Button>
 
+          {editingId && (
+            <TouchableOpacity
+              disabled={saving}
+              onPress={resetForm}
+              className="border border-gray-200 rounded-xl p-4 flex-row items-center justify-center gap-2"
+            >
+              <Ionicons
+                name="close-circle-outline"
+                size={22}
+                color="#687187"
+              />
+
+              <Text className="font-semibold text-stock-muted">
+                Cancel Edit
+              </Text>
+            </TouchableOpacity>
+          )}
+
+        </View>
+        {/* Delivery History */}
+        <View className="gap-3">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-xl font-bold text-stock-primary">
+              Delivery History
+            </Text>
+
+            <Text className="text-sm text-stock-muted">
+              {deliveries.length} records
+            </Text>
+          </View>
+
+          {deliveries.length === 0 ? (
+            <View className="bg-white rounded-2xl p-6 items-center gap-3 border border-gray-200">
+              <Ionicons
+                name="cube-outline"
+                size={36}
+                color="#687187"
+              />
+
+              <Text className="font-semibold text-stock-primary">
+                No deliveries yet
+              </Text>
+
+              <Text className="text-sm text-stock-muted text-center">
+                Your recorded deliveries will appear here.
+              </Text>
+            </View>
+          ) : (
+            [...deliveries]
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map(delivery => {
+                const product = products.find(
+                  item => item.id === delivery.productId
+                );
+
+                return (
+                  <View
+                    key={delivery.id}
+                    className="bg-white rounded-2xl p-4 gap-4 border border-gray-200"
+                  >
+                    <View className="flex-row items-center gap-3">
+                      <View className="bg-stock-secondary rounded-xl p-3">
+                        <Ionicons
+                          name="cube-outline"
+                          size={24}
+                          color="#19233C"
+                        />
+                      </View>
+
+                      <View className="flex-1 gap-1">
+                        <Text className="font-bold text-stock-primary">
+                          {product?.name ?? 'Unknown product'}
+                        </Text>
+
+                        <Text className="text-xs text-stock-muted">
+                          {delivery.date}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="flex-row bg-stock-background rounded-xl p-3">
+                      <View className="flex-1 items-center">
+                        <Text className="text-xs text-stock-muted">
+                          Cases
+                        </Text>
+                        <Text className="text-xl font-bold text-stock-primary">
+                          {delivery.cases}
+                        </Text>
+                      </View>
+
+                      <View className="flex-1 items-center">
+                        <Text className="text-xs text-stock-muted">
+                          Loose
+                        </Text>
+                        <Text className="text-xl font-bold text-stock-primary">
+                          {delivery.bottles}
+                        </Text>
+                      </View>
+
+                      <View className="flex-1 items-center">
+                        <Text className="text-xs text-stock-muted">
+                          Total
+                        </Text>
+                        <Text className="text-xl font-bold text-stock-primary">
+                          {delivery.totalBottles}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="flex-row gap-3">
+                      <TouchableOpacity
+                        disabled={saving}
+                        onPress={() => editDelivery(delivery)}
+                        className="flex-1 flex-row items-center justify-center gap-2 bg-stock-secondary rounded-xl p-3"
+                      >
+                        <Ionicons
+                          name="create-outline"
+                          size={20}
+                          color="#19233C"
+                        />
+                        <Text className="font-semibold text-stock-primary">
+                          Edit
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        disabled={saving}
+                        onPress={() => deleteDelivery(delivery.id)}
+                        className="flex-1 flex-row items-center justify-center gap-2 bg-red-50 rounded-xl p-3"
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={20}
+                          color="#DC2626"
+                        />
+                        <Text className="font-semibold text-red-600">
+                          Delete
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
