@@ -212,9 +212,77 @@ export default function StockCountScreen() {
     return matchesSearch && matchesCategory;
   });
 
+  // Check whether a product has a valid count
+  function isCounted(
+    productId: string,
+    place: StockLocation
+  ) {
+    const input = inputs[countKey(productId, place)];
+
+    if (!input) return false;
+
+    if (input.cases === '' && input.bottles === '') {
+      return false;
+    }
+
+    const cases = Number(input.cases);
+    const bottles = Number(input.bottles);
+
+    return (
+      Number.isSafeInteger(cases) &&
+      cases >= 0 &&
+      Number.isFinite(bottles) &&
+      bottles >= 0
+    );
+  }
+
+  // Calculate progress for each location
+  const locationProgress = LOCATIONS.map(place => {
+    const counted = products.filter(product =>
+      isCounted(product.id, place)
+    ).length;
+
+    return {
+      location: place,
+      counted,
+      total: products.length,
+      completed:
+        products.length > 0 &&
+        counted === products.length,
+    };
+  });
+
+  // Calculate overall stocktake progress
+  const totalRequiredCounts =
+    products.length * LOCATIONS.length;
+
+  const totalCompletedCounts = locationProgress.reduce(
+    (sum, item) => sum + item.counted,
+    0
+  );
+
+  const progressPercentage =
+    totalRequiredCounts > 0
+      ? Math.round(
+          (totalCompletedCounts / totalRequiredCounts) * 100
+        )
+      : 0;
+
+  const canComplete =
+    totalRequiredCounts > 0 &&
+    totalCompletedCounts === totalRequiredCounts;
+
   // Save all entered counts across the three Locations
-  async function saveCounts() {
+  async function saveCounts(complete: boolean = false) {
     if (!draft || saving) return;
+
+    if (complete && !canComplete) {
+      Alert.alert(
+        'Incomplete stocktake',
+        'Please count all products in every location before completing the stocktake.'
+      );
+      return;
+    }
 
     const counts: StockCount[] = [];
 
@@ -259,6 +327,10 @@ export default function StockCountScreen() {
       const updatedDraft: Stocktake = {
         ...draft,
         counts,
+        status: complete ? 'completed' : 'draft',
+        closingDate: complete
+          ? new Date().toISOString()
+          : undefined,
       };
 
       const updatedStocktakes = stocktakes.map(item =>
@@ -267,20 +339,63 @@ export default function StockCountScreen() {
 
       await saveStocktakes(updatedStocktakes);
 
-      setDraft(updatedDraft);
       setStocktakes(updatedStocktakes);
 
-      Alert.alert(
-        'Stocktake saved',
-        'Your stock counts have been saved successfully.'
-      );
+      if (complete) {
+        setDraft(null);
+        setInputs({});
+        setLocation('Upstairs Bar');
+        setSearch('');
+        setCategory('All');
+
+        Alert.alert(
+          'Stocktake completed',
+          'Your stocktake has been completed and saved successfully.'
+        );
+      } else {
+        setDraft(updatedDraft);
+
+        Alert.alert(
+          'Stocktake saved',
+          'Your stock counts have been saved successfully.'
+        );
+      }
+
     } catch {
       Alert.alert('Error', 'Unable to save stock counts.');
     } finally {
       setSaving(false);
     }
   }
+  // Confirm stocktake completion
+  function completeStocktake() {
+    if (!draft || saving) return;
 
+    if (!canComplete) {
+      Alert.alert(
+        'Incomplete stocktake',
+        'Please complete all product counts in every location.'
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Complete stocktake?',
+      'All stock counts will be saved and this stocktake will be closed. You will no longer be able to edit these counts.',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Complete',
+          onPress: () => {
+            void saveCounts(true);
+          },
+        },
+      ]
+    );
+  }
   // Open the bottle calculator
   function openCalculator(product: StockItem) {
     setRows('');
@@ -339,10 +454,13 @@ export default function StockCountScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-      >
+          style={{ flex: 1 }}
+          automaticallyAdjustKeyboardInsets={true}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+        >
         {/* Page header */}
         <Text style={styles.title}>Stock Count</Text>
         <Text style={styles.subtitle}>
@@ -377,6 +495,38 @@ export default function StockCountScreen() {
                   In progress
                 </Text>
               </View>
+              {/* Overall stocktake progress */}
+              <View style={{ gap: 10 }}>
+                <View style={styles.spaceBetween}>
+                  <Text style={styles.heroSubtitle}>
+                    Stocktake progress
+                  </Text>
+
+                  <Text
+                    style={{
+                      color: COLORS.white,
+                      fontSize: 20,
+                      fontWeight: '800',
+                    }}
+                  >
+                    {progressPercentage}%
+                  </Text>
+                </View>
+
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${progressPercentage}%` },
+                    ]}
+                  />
+                </View>
+
+                <Text style={styles.heroSubtitle}>
+                  {totalCompletedCounts} of {totalRequiredCounts}
+                  {' '}product counts completed
+                </Text>
+              </View>
             </>
           ) : (
             <TouchableOpacity
@@ -403,43 +553,67 @@ export default function StockCountScreen() {
               Select location
             </Text>
 
-            {LOCATIONS.map(place => (
-              <TouchableOpacity
-                key={place}
-                onPress={() => setLocation(place)}
-                style={[
-                  styles.locationButton,
-                  location === place && styles.locationActive,
-                ]}
-              >
-                <Ionicons
-                  name="location-outline"
-                  size={23}
-                  color={
-                    location === place
-                      ? COLORS.white
-                      : COLORS.primary
-                  }
-                />
+            {LOCATIONS.map(place => {
+              const progress = locationProgress.find(
+                item => item.location === place
+              );
 
-                <Text
+              const isSelected = location === place;
+
+              return (
+                <TouchableOpacity
+                  key={place}
+                  onPress={() => setLocation(place)}
                   style={[
-                    styles.locationText,
-                    location === place && styles.activeText,
+                    styles.locationButton,
+                    isSelected && styles.locationActive,
                   ]}
                 >
-                  {place}
-                </Text>
-
-                {location === place && (
                   <Ionicons
-                    name="checkmark-circle-outline"
+                    name="location-outline"
                     size={23}
-                    color={COLORS.white}
+                    color={
+                      isSelected
+                        ? COLORS.white
+                        : COLORS.primary
+                    }
                   />
-                )}
-              </TouchableOpacity>
-            ))}
+
+                  <Text
+                    style={[
+                      styles.locationText,
+                      isSelected && styles.activeText,
+                    ]}
+                  >
+                    {place}
+                  </Text>
+
+                  <Text
+                    style={{
+                      color: isSelected
+                        ? COLORS.white
+                        : COLORS.primary,
+                      fontSize: 14,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {progress?.counted ?? 0}/{products.length}
+                  </Text>
+
+                  {progress?.completed && (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={23}
+                      color={
+                        isSelected
+                          ? COLORS.white
+                          : '#16A34A'
+                      }
+                    />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
 
             {/* Product search */}
             <View style={styles.searchBox}>
@@ -624,18 +798,64 @@ export default function StockCountScreen() {
 
             <TouchableOpacity
               style={styles.primaryButton}
-              onPress={saveCounts}
+              onPress={() => saveCounts()}
               disabled={saving}
             >
               <Ionicons
-                name="checkmark"
+                name="save-outline"
                 size={24}
                 color={COLORS.primary}
               />
+
               <Text style={styles.buttonText}>
                 {saving ? 'Saving...' : 'Save Stock Count'}
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.completeButton,
+                (!canComplete || saving) &&
+                  styles.disabledButton,
+              ]}
+              onPress={completeStocktake}
+              disabled={!canComplete || saving}
+            >
+              <Ionicons
+                name={
+                  canComplete
+                    ? 'checkmark-circle-outline'
+                    : 'lock-closed-outline'
+                }
+                size={24}
+                color={
+                  canComplete && !saving
+                    ? COLORS.white
+                    : COLORS.muted
+                }
+              />
+
+              <Text
+                style={[
+                  styles.completeButtonText,
+                  (!canComplete || saving) && {
+                    color: COLORS.muted,
+                  },
+                ]}
+              >
+                Complete Stocktake
+              </Text>
+            </TouchableOpacity>
+
+            {!canComplete && (
+              <Text style={styles.completionHint}>
+                {products.length === 0
+                  ? 'Add products before completing a stocktake.'
+                  : `Complete the remaining ${
+                      totalRequiredCounts - totalCompletedCounts
+                    } product counts to finish.`}
+              </Text>
+            )}
           </>
         )}
       </ScrollView>
@@ -648,7 +868,18 @@ export default function StockCountScreen() {
         onRequestClose={() => setCalculatorProduct(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              flexGrow: 1,
+              justifyContent: 'center',
+            }}
+            automaticallyAdjustKeyboardInsets={true}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.modalContent}>
             <View style={styles.spaceBetween}>
               <Text style={styles.sectionTitle}>
                 Bottle Calculator
@@ -729,6 +960,7 @@ export default function StockCountScreen() {
               </Text>
             </TouchableOpacity>
           </View>
+          </ScrollView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -1002,4 +1234,42 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.primary,
   },
+  progressTrack: {
+  height: 8,
+  backgroundColor: 'rgba(255,255,255,0.2)',
+  borderRadius: 10,
+  overflow: 'hidden',
+},
+
+progressFill: {
+  height: '100%',
+  backgroundColor: COLORS.accent,
+  borderRadius: 10,
+},
+completeButton: {
+  backgroundColor: COLORS.primary,
+  borderRadius: 15,
+  padding: 17,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 8,
+},
+
+completeButtonText: {
+  color: COLORS.white,
+  fontSize: 16,
+  fontWeight: '700',
+},
+
+disabledButton: {
+  backgroundColor: COLORS.border,
+},
+
+completionHint: {
+  color: COLORS.muted,
+  fontSize: 13,
+  textAlign: 'center',
+  lineHeight: 19,
+},
 });
