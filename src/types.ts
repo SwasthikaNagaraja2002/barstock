@@ -47,3 +47,12 @@ export interface Delivery {
   bottles: number;
   totalBottles: number;
 }
+export interface DeliveryReview {
+  deliveryId: string;
+  openingStocktakeId: string;
+  closingStocktakeId: string;
+  decision: 'include' | 'exclude';
+  deliveryDate: string;
+  productId: string;
+  totalBottles: number;
+}

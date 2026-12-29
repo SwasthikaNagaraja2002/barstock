@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Delivery, StockItem, Stocktake } from './types';
+import { Delivery, StockItem, Stocktake, DeliveryReview } from './types';
 
 const KEY = 'stock_items';
 
@@ -39,5 +39,26 @@ export async function saveDeliveries(deliveries: Delivery[]) {
   await AsyncStorage.setItem(
     DELIVERY_KEY,
     JSON.stringify(deliveries)
+  );
+}
+// Delivery review storage
+const DELIVERY_REVIEWS_KEY = 'delivery_reviews';
+
+export async function loadDeliveryReviews(): Promise<
+  DeliveryReview[]
+> {
+  const data = await AsyncStorage.getItem(
+    DELIVERY_REVIEWS_KEY
+  );
+
+  return data ? JSON.parse(data) : [];
+}
+
+export async function saveDeliveryReviews(
+  reviews: DeliveryReview[]
+): Promise<void> {
+  await AsyncStorage.setItem(
+    DELIVERY_REVIEWS_KEY,
+    JSON.stringify(reviews)
   );
 }
