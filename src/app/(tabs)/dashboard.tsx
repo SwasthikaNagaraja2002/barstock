@@ -47,7 +47,6 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
-
   const [expandedProducts, setExpandedProducts] =
    useState<string[]>([]);
 
@@ -64,6 +63,11 @@ export default function DashboardScreen() {
     useState<string | null>(null);
 
   const [showOtherProducts, setShowOtherProducts] =
+    useState(false);
+  const [selectedPeriodId, setSelectedPeriodId] =
+    useState<string | null>(null);
+
+  const [showPeriodSelector, setShowPeriodSelector] =
     useState(false);
 
   // Refresh dashboard data whenever the page opens
@@ -116,17 +120,36 @@ export default function DashboardScreen() {
         ).getTime()
     );
 
-  // Identify the latest two completed stocktakes
-  const closingStocktake =
-    completedStocktakes[0] ?? null;
+    // Generate available reporting periods
+    const reportingPeriods = completedStocktakes
+      .slice(0, -1)
+      .map((closing, index) => ({
+        id: closing.id,
+        closing,
+        opening: completedStocktakes[index + 1],
+        isLatest: index === 0,
+      }));
 
-  const openingStocktake =
-    completedStocktakes[1] ?? null;
+    // Select the requested period or the latest period
+    const activePeriod =
+      reportingPeriods.find(
+        period => period.id === selectedPeriodId
+      ) ??
+      reportingPeriods[0] ??
+      null;
 
-  const hasComparison =
-    openingStocktake !== null &&
-    closingStocktake !== null;
+    // Stocktakes used in the selected comparison
+    const closingStocktake =
+      activePeriod?.closing ??
+      completedStocktakes[0] ??
+      null;
 
+    const openingStocktake =
+      activePeriod?.opening ?? null;
+
+    const hasComparison =
+      openingStocktake !== null &&
+      closingStocktake !== null;
 
     // Calculate the total bottles of a product
     // across all locations in a stocktake
@@ -509,6 +532,49 @@ export default function DashboardScreen() {
     });
   }
 
+  // Format stocktake date and time
+  function formatStocktakeDateTime(
+    stocktake: Stocktake
+  ): string {
+    const date = new Date(
+      stocktake.closingDate ?? stocktake.openingDate
+    );
+
+    return date.toLocaleString('en-IE', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }
+
+  // Format the reporting period label
+  function formatPeriodLabel(
+    opening: Stocktake,
+    closing: Stocktake
+  ): string {
+    const start =
+      opening.closingDate ?? opening.openingDate;
+
+    const end =
+      closing.closingDate ?? closing.openingDate;
+
+    return `${formatDate(start)} – ${formatDate(end)}`;
+  }
+
+  // Change the active reporting period
+  function selectReportingPeriod(
+    periodId: string | null
+  ) {
+    setSelectedPeriodId(periodId);
+    setShowPeriodSelector(false);
+    setSelectedChartProduct(null);
+    setShowOtherProducts(false);
+    setExpandedProducts([]);
+  }
+
   if (loading) {
     return (
       <View style={styles.loading}>
@@ -565,29 +631,194 @@ export default function DashboardScreen() {
             />
           </View>
 
-          {hasComparison ? (
+          {activePeriod ? (
             <>
-              <Text style={styles.periodText}>
-                {formatDate(
-                  openingStocktake.closingDate ??
-                  openingStocktake.openingDate
-                )}
-                {' – '}
-                {formatDate(
-                  closingStocktake.closingDate ??
-                  closingStocktake.openingDate
-                )}
+              {/* Period selector */}
+              <TouchableOpacity
+                style={styles.periodSelector}
+                activeOpacity={0.8}
+                disabled={savingReview}
+                onPress={() =>
+                  setShowPeriodSelector(previous => !previous)
+                }
+              >
+                <View style={{ flex: 1, gap: 5 }}>
+                  <Text style={styles.periodSelectorLabel}>
+                    Selected period
+                  </Text>
+
+                  <Text style={styles.periodSelectorValue}>
+                    {formatPeriodLabel(
+                      activePeriod.opening,
+                      activePeriod.closing
+                    )}
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name={
+                    showPeriodSelector
+                      ? 'chevron-up-outline'
+                      : 'chevron-down-outline'
+                  }
+                  size={20}
+                  color={COLORS.primary}
+                />
+              </TouchableOpacity>
+
+              {/* Available reporting periods */}
+              {showPeriodSelector && (
+                <View style={styles.periodOptions}>
+                  <Text style={styles.periodOptionsTitle}>
+                    Select reporting period
+                  </Text>
+
+                  {reportingPeriods.map(period => {
+                    const isSelected =
+                      activePeriod.id === period.id;
+
+                    return (
+                      <TouchableOpacity
+                        key={period.id}
+                        activeOpacity={0.7}
+                        disabled={savingReview}
+                        onPress={() =>
+                          selectReportingPeriod(
+                            period.isLatest ? null : period.id
+                          )
+                        }
+                        style={[
+                          styles.periodOption,
+                          isSelected &&
+                            styles.periodOptionActive,
+                        ]}
+                      >
+                        <View style={{ flex: 1, gap: 5 }}>
+                          <Text style={styles.periodOptionDate}>
+                            {formatPeriodLabel(
+                              period.opening,
+                              period.closing
+                            )}
+                          </Text>
+
+                          <Text style={styles.periodOptionTime}>
+                            Opening: {
+                              formatStocktakeDateTime(
+                                period.opening
+                              )
+                            }
+                          </Text>
+
+                          <Text style={styles.periodOptionTime}>
+                            Closing: {
+                              formatStocktakeDateTime(
+                                period.closing
+                              )
+                            }
+                          </Text>
+
+                          {period.isLatest && (
+                            <View style={styles.latestBadge}>
+                              <Text style={styles.latestBadgeText}>
+                                Latest period
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {isSelected && (
+                          <Ionicons
+                            name="checkmark-circle"
+                            size={22}
+                            color={COLORS.primary}
+                          />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Selected period details */}
+              <View style={styles.periodDetails}>
+                <View style={styles.periodDetailRow}>
+                  <Ionicons
+                    name="log-in-outline"
+                    size={18}
+                    color={COLORS.accent}
+                  />
+
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={styles.periodDetailLabel}>
+                      Opening stocktake
+                    </Text>
+
+                    <Text style={styles.periodDetailValue}>
+                      {formatStocktakeDateTime(
+                        activePeriod.opening
+                      )}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.periodDetailRow}>
+                  <Ionicons
+                    name="log-out-outline"
+                    size={18}
+                    color={COLORS.accent}
+                  />
+
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={styles.periodDetailLabel}>
+                      Closing stocktake
+                    </Text>
+
+                    <Text style={styles.periodDetailValue}>
+                      {formatStocktakeDateTime(
+                        activePeriod.closing
+                      )}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <Text style={styles.heroSubtitle}>
+                {activePeriod.isLatest
+                  ? 'Latest completed stocktake period'
+                  : 'Historical stocktake period'}
+              </Text>
+
+              {/* Return to latest period */}
+              {!activePeriod.isLatest && (
+                <TouchableOpacity
+                  style={styles.latestPeriodButton}
+                  disabled={savingReview}
+                  onPress={() => selectReportingPeriod(null)}
+                >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={17}
+                    color={COLORS.primary}
+                  />
+
+                  <Text style={styles.latestPeriodButtonText}>
+                    Return to latest period
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.heroSubtitle}>
+                Complete at least two stocktakes to
+                compare stock movements.
               </Text>
 
               <Text style={styles.heroSubtitle}>
-                Latest completed stocktake period
+                {completedStocktakes.length} of 2 required
+                stocktakes completed.
               </Text>
-            </>
-          ) : (
-            <Text style={styles.heroSubtitle}>
-              Complete at least two stocktakes to
-              compare stock movements.
-            </Text>
+            </View>
           )}
         </View>
         
@@ -1875,5 +2106,120 @@ donutEmpty: {
   alignItems: 'center',
   paddingVertical: 24,
   gap: 12,
+},
+// Reporting period selector
+periodSelector: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  backgroundColor: COLORS.white,
+  borderRadius: 14,
+  padding: 14,
+  gap: 12,
+},
+
+periodSelectorLabel: {
+  fontSize: 11,
+  color: COLORS.muted,
+  fontWeight: '500',
+},
+
+periodSelectorValue: {
+  fontSize: 15,
+  fontWeight: '700',
+  color: COLORS.primary,
+},
+
+periodOptions: {
+  backgroundColor: COLORS.white,
+  borderRadius: 14,
+  padding: 10,
+  gap: 8,
+},
+
+periodOptionsTitle: {
+  fontSize: 12,
+  fontWeight: '600',
+  color: COLORS.muted,
+  paddingHorizontal: 8,
+  paddingVertical: 6,
+},
+
+periodOption: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  padding: 12,
+  borderRadius: 10,
+  gap: 10,
+},
+
+periodOptionActive: {
+  backgroundColor: COLORS.light,
+},
+
+periodOptionDate: {
+  fontSize: 13,
+  fontWeight: '700',
+  color: COLORS.primary,
+},
+
+periodOptionTime: {
+  fontSize: 11,
+  color: COLORS.muted,
+},
+
+latestBadge: {
+  alignSelf: 'flex-start',
+  backgroundColor: COLORS.primary,
+  borderRadius: 8,
+  paddingHorizontal: 8,
+  paddingVertical: 4,
+  marginTop: 4,
+},
+
+latestBadgeText: {
+  fontSize: 10,
+  fontWeight: '600',
+  color: COLORS.white,
+},
+
+// Selected period information
+periodDetails: {
+  gap: 14,
+  paddingVertical: 4,
+},
+
+periodDetailRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+},
+
+periodDetailLabel: {
+  fontSize: 11,
+  color: COLORS.accent,
+},
+
+periodDetailValue: {
+  fontSize: 13,
+  fontWeight: '600',
+  color: COLORS.white,
+},
+
+// Return to latest period
+latestPeriodButton: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: COLORS.accent,
+  padding: 12,
+  borderRadius: 12,
+  gap: 8,
+},
+
+latestPeriodButtonText: {
+  fontSize: 13,
+  fontWeight: '600',
+  color: COLORS.primary,
 },
 });
