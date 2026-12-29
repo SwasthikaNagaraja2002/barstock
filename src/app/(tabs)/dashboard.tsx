@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 
 import {
   loadDeliveries,
@@ -55,6 +56,15 @@ export default function DashboardScreen() {
 
   const [savingReview, setSavingReview] =
   useState(false);
+
+  const [chartCategory, setChartCategory] =
+  useState('Spirits');
+
+  const [selectedChartProduct, setSelectedChartProduct] =
+    useState<string | null>(null);
+
+  const [showOtherProducts, setShowOtherProducts] =
+    useState(false);
 
   // Refresh dashboard data whenever the page opens
   useFocusEffect(
@@ -374,6 +384,113 @@ export default function DashboardScreen() {
         a.product.name.localeCompare(b.product.name)
       );
 
+    // Donut chart configuration
+    const DONUT_COLORS = [
+      '#19233C',
+      '#7864AD',
+      '#A392D4',
+      '#C7BCEB',
+      '#8D9AB5',
+    ];
+
+    const chartCategories = [
+      ...new Set(products.map(product => product.category)),
+    ];
+
+    const activeChartCategory =
+      chartCategories.includes(chartCategory)
+        ? chartCategory
+        : chartCategories[0] ?? '';
+
+    // Products with valid positive usage
+    const chartProducts = productBreakdown
+      .filter(
+        item =>
+          item.usage !== null &&
+          item.usage > 0 &&
+          item.product.category === activeChartCategory
+      )
+      .sort(
+        (a, b) => (b.usage ?? 0) - (a.usage ?? 0)
+      );
+
+    // Separate the top five from remaining products
+    const topFiveProducts = chartProducts.slice(0, 5);
+    const otherProducts = chartProducts.slice(5);
+
+    // Calculate remaining products' usage
+    const othersUsage = Number(
+      otherProducts
+        .reduce(
+          (sum, item) => sum + (item.usage ?? 0),
+          0
+        )
+        .toFixed(2)
+    );
+
+    // Total consumption for the selected category
+    const totalChartUsage = Number(
+      chartProducts
+        .reduce(
+          (sum, item) => sum + (item.usage ?? 0),
+          0
+        )
+        .toFixed(2)
+    );
+
+    // Prepare chart data
+    const chartData = topFiveProducts.map(
+      (item, index) => ({
+        id: item.product.id,
+        name: item.product.name,
+        usage: item.usage ?? 0,
+        color: DONUT_COLORS[index],
+      })
+    );
+
+    // Add Others only when necessary
+    if (otherProducts.length > 0) {
+      chartData.push({
+        id: 'others',
+        name: 'Others',
+        usage: othersUsage,
+        color: '#DDE0E8',
+      });
+    }
+
+    // Circle dimensions
+    const donutSize = 240;
+    const donutRadius = 85;
+    const donutStroke = 32;
+    const circumference = 2 * Math.PI * donutRadius;
+
+    // Generate donut segments
+    let accumulatedLength = 0;
+
+    const donutSegments = chartData.map(item => {
+      const percentage =
+        totalChartUsage > 0
+          ? (item.usage / totalChartUsage) * 100
+          : 0;
+
+      const segmentLength =
+        (percentage / 100) * circumference;
+
+      const segment = {
+        ...item,
+        percentage,
+        length: segmentLength,
+        offset: accumulatedLength,
+      };
+
+      accumulatedLength += segmentLength;
+
+      return segment;
+    });
+
+    const selectedSegment = donutSegments.find(
+      item => item.id === selectedChartProduct
+    );
     // Expand or collapse a product card
     function toggleProduct(productId: string) {
       setExpandedProducts(previous =>
@@ -539,6 +656,299 @@ export default function DashboardScreen() {
           </View>
         </View>
 
+        {/* Consumption overview */}
+        <Text style={styles.sectionTitle}>
+          Consumption overview
+        </Text>
+
+        <View style={styles.donutCard}>
+          {/* Chart header */}
+          <View style={styles.spaceBetween}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={styles.historyTitle}>
+                Consumption breakdown
+              </Text>
+
+              <Text style={styles.mutedText}>
+                Top 5 most used products and others
+              </Text>
+            </View>
+
+            <View style={styles.iconBox}>
+              <Ionicons
+                name="pie-chart-outline"
+                size={24}
+                color={COLORS.primary}
+              />
+            </View>
+          </View>
+
+          {/* Category filters */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryRow}
+          >
+            {chartCategories.map(item => (
+              <TouchableOpacity
+                key={item}
+                onPress={() => {
+                  setChartCategory(item);
+                  setSelectedChartProduct(null);
+                  setShowOtherProducts(false);
+                }}
+                style={[
+                  styles.categoryButton,
+                  activeChartCategory === item &&
+                    styles.categoryActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.categoryText,
+                    activeChartCategory === item &&
+                      styles.categoryActiveText,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {totalChartUsage > 0 ? (
+            <>
+              {/* Donut chart */}
+              <View style={styles.donutContainer}>
+                <Svg
+                  width={donutSize}
+                  height={donutSize}
+                  viewBox={`0 0 ${donutSize} ${donutSize}`}
+                >
+                  {/* Background circle */}
+                  <Circle
+                    cx={donutSize / 2}
+                    cy={donutSize / 2}
+                    r={donutRadius}
+                    stroke={COLORS.background}
+                    strokeWidth={donutStroke}
+                    fill="none"
+                  />
+
+                  {/* Product segments */}
+                  {donutSegments.map(segment => {
+                    const gap =
+                      donutSegments.length > 1
+                        ? Math.min(3, segment.length * 0.15)
+                        : 0;
+
+                    return (
+                      <Circle
+                        key={segment.id}
+                        cx={donutSize / 2}
+                        cy={donutSize / 2}
+                        r={donutRadius}
+                        fill="none"
+                        stroke={segment.color}
+                        strokeWidth={donutStroke}
+                        strokeDasharray={[
+                          segment.length - gap,
+                          circumference -
+                            segment.length + gap,
+                        ]}
+                        strokeDashoffset={-segment.offset}
+                        rotation={-90}
+                        originX={donutSize / 2}
+                        originY={donutSize / 2}
+                        opacity={
+                          !selectedSegment ||
+                          selectedSegment.id === segment.id
+                            ? 1
+                            : 0.2
+                        }
+                      />
+                    );
+                  })}
+                </Svg>
+
+                {/* Centre label */}
+                <View
+                  style={styles.donutCenter}
+                  pointerEvents="none"
+                >
+                  <Text
+                    style={styles.donutValue}
+                    adjustsFontSizeToFit
+                    numberOfLines={1}
+                  >
+                    {selectedSegment
+                      ? selectedSegment.usage
+                      : totalChartUsage}
+                  </Text>
+
+                  <Text
+                    style={styles.donutLabel}
+                    numberOfLines={2}
+                  >
+                    {selectedSegment
+                      ? selectedSegment.name
+                      : 'Bottles used'}
+                  </Text>
+
+                  {selectedSegment && (
+                    <Text style={styles.donutPercentage}>
+                      {selectedSegment.percentage.toFixed(1)}%
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              {/* Legend header */}
+              <View style={styles.legendHeader}>
+                <View style={styles.legendDot} />
+
+                <Text style={styles.legendProduct}>
+                  Product
+                </Text>
+
+                <Text style={styles.legendQuantity}>
+                  Bottles
+                </Text>
+
+                <Text style={styles.legendPercentage}>
+                  Share
+                </Text>
+
+                <View style={styles.legendChevron} />
+              </View>
+
+              {/* Interactive legend */}
+              {donutSegments.map(segment => (
+                <View key={segment.id}>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setSelectedChartProduct(previous =>
+                        previous === segment.id
+                          ? null
+                          : segment.id
+                      );
+
+                      if (segment.id === 'others') {
+                        setShowOtherProducts(previous => !previous);
+                      } else {
+                        setShowOtherProducts(false);
+                      }
+                    }}
+                    style={[
+                      styles.legendRow,
+                      selectedSegment?.id === segment.id &&
+                        styles.legendRowActive,
+                    ]}
+                  >
+                    {/* Product colour */}
+                    <View
+                      style={[
+                        styles.legendDot,
+                        { backgroundColor: segment.color },
+                      ]}
+                    />
+
+                    {/* Product name */}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.legendProduct}>
+                        {segment.name}
+                      </Text>
+
+                      {segment.id === 'others' && (
+                        <Text style={styles.smallText}>
+                          {otherProducts.length} additional products
+                        </Text>
+                      )}
+                    </View>
+
+                    {/* Quantity */}
+                    <Text style={styles.legendQuantity}>
+                      {segment.usage}
+                    </Text>
+
+                    {/* Percentage */}
+                    <Text style={styles.legendPercentage}>
+                      {segment.percentage.toFixed(1)}%
+                    </Text>
+
+                    {/* Expand Others button */}
+                    <View style={styles.legendChevron}>
+                      {segment.id === 'others' && (
+                        <Ionicons
+                          name={
+                            showOtherProducts
+                              ? 'chevron-up-outline'
+                              : 'chevron-down-outline'
+                          }
+                          size={16}
+                          color={COLORS.muted}
+                        />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+
+                  {/* Expanded Others details */}
+                  {segment.id === 'others' &&
+                    showOtherProducts && (
+                      <View style={styles.othersContainer}>
+                        <Text style={styles.othersTitle}>
+                          Additional products
+                        </Text>
+
+                        {otherProducts.map(item => (
+                          <View
+                            key={item.product.id}
+                            style={styles.otherProductRow}
+                          >
+                            <Text style={styles.otherProductName}>
+                              {item.product.name}
+                            </Text>
+
+                            <Text style={styles.otherProductValue}>
+                              {item.usage} bottles
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                </View>
+              ))}
+
+              {/* Chart information */}
+              <Text style={styles.smallText}>
+                Tap a product to highlight its consumption.
+              </Text>
+
+              <Text style={styles.smallText}>
+                Includes products with positive, calculated
+                stock usage only.
+              </Text>
+            </>
+          ) : (
+            <View style={styles.donutEmpty}>
+              <Ionicons
+                name="pie-chart-outline"
+                size={42}
+                color={COLORS.muted}
+              />
+
+              <Text style={styles.historyTitle}>
+                No consumption data available
+              </Text>
+
+              <Text style={styles.emptyText}>
+                No positive stock usage is available for
+                this category in the selected period.
+              </Text>
+            </View>
+          )}
+        </View>
         {/* Product breakdown */}
         <Text style={styles.sectionTitle}>
           Product breakdown
@@ -1320,5 +1730,150 @@ resetReviewText: {
   color: COLORS.muted,
   textAlign: 'center',
   paddingVertical: 5,
+},
+// Donut chart styles
+donutCard: {
+  backgroundColor: COLORS.white,
+  borderRadius: 22,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  padding: 16,
+  gap: 14,
+},
+
+donutContainer: {
+  alignItems: 'center',
+  justifyContent: 'center',
+  alignSelf: 'center',
+  width: 240,
+  height: 240,
+},
+
+donutCenter: {
+  position: 'absolute',
+  width: 125,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 4,
+},
+
+donutValue: {
+  fontSize: 34,
+  fontWeight: '800',
+  color: COLORS.primary,
+  textAlign: 'center',
+  width: '100%',
+},
+
+donutLabel: {
+  fontSize: 12,
+  color: COLORS.muted,
+  textAlign: 'center',
+},
+
+donutPercentage: {
+  fontSize: 13,
+  fontWeight: '600',
+  color: COLORS.primary,
+},
+
+// Chart legend
+legendHeader: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  paddingHorizontal: 10,
+  paddingBottom: 10,
+  borderBottomWidth: 1,
+  borderBottomColor: COLORS.border,
+  gap: 8,
+},
+
+legendRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  paddingHorizontal: 10,
+  paddingVertical: 10,
+  borderRadius: 10,
+  gap: 8,
+},
+
+legendRowActive: {
+  backgroundColor: COLORS.light,
+},
+
+legendDot: {
+  width: 14,
+  height: 14,
+  borderRadius: 4,
+},
+
+legendProduct: {
+  flex: 1,
+  fontSize: 13,
+  fontWeight: '500',
+  color: COLORS.primary,
+},
+
+legendQuantity: {
+  width: 52,
+  fontSize: 13,
+  fontWeight: '600',
+  color: COLORS.primary,
+  textAlign: 'right',
+},
+
+legendPercentage: {
+  width: 48,
+  fontSize: 12,
+  color: COLORS.muted,
+  textAlign: 'right',
+},
+
+legendChevron: {
+  width: 16,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+// Expanded Others section
+othersContainer: {
+  backgroundColor: COLORS.background,
+  borderRadius: 12,
+  padding: 14,
+  marginTop: 6,
+  gap: 12,
+},
+
+othersTitle: {
+  fontSize: 13,
+  fontWeight: '700',
+  color: COLORS.primary,
+  marginBottom: 2,
+},
+
+otherProductRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+},
+
+otherProductName: {
+  flex: 1,
+  fontSize: 13,
+  color: COLORS.primary,
+},
+
+otherProductValue: {
+  fontSize: 13,
+  fontWeight: '600',
+  color: COLORS.primary,
+},
+
+// Empty chart
+donutEmpty: {
+  alignItems: 'center',
+  paddingVertical: 24,
+  gap: 12,
 },
 });
