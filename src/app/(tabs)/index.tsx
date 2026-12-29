@@ -67,19 +67,50 @@ export default function HomeScreen() {
     item => item.status === 'draft'
   );
 
-  // Count locations where every product has been counted
-  const countedLocations = activeDraft
-    ? LOCATIONS.filter(location =>
-          activeDraft.counts.some(
-            count =>
-              count.location === location
-          )
-      ).length
-    : 0;
+ // Calculate saved progress for each location
+const locationProgress = LOCATIONS.map(location => {
+  const counted = products.filter(product =>
+    activeDraft?.counts.some(
+      count =>
+        count.productId === product.id &&
+        count.location === location &&
+        Number.isSafeInteger(count.cases) &&
+        count.cases >= 0 &&
+        Number.isFinite(count.bottles) &&
+        count.bottles >= 0
+    )
+  ).length;
 
-  // Calculate progress percentage
-  const progress =
-    (countedLocations / LOCATIONS.length) * 100;
+  return {
+    location,
+    counted,
+    total: products.length,
+    completed:
+      products.length > 0 &&
+      counted === products.length,
+  };
+});
+
+// Count fully completed locations
+const countedLocations = locationProgress.filter(
+  item => item.completed
+).length;
+
+// Calculate overall progress
+const totalRequiredCounts =
+  products.length * LOCATIONS.length;
+
+const totalCompletedCounts = locationProgress.reduce(
+  (sum, item) => sum + item.counted,
+  0
+);
+
+const progress =
+  totalRequiredCounts > 0
+    ? Math.round(
+        (totalCompletedCounts / totalRequiredCounts) * 100
+      )
+    : 0;
 
   // Get the two most recent completed stocktakes
   const recentStocktakes = stocktakes
@@ -302,58 +333,14 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Current Stocktake Card */}
-        {activeDraft ? (
+         {/* Deliveries Card */}
           <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
-            <View className="flex-row items-center justify-between">
-              <Text className="text-base font-semibold text-stock-primary">
-                Current stocktake
-              </Text>
 
-              <View className="bg-stock-secondary rounded-full px-3 py-1">
-                <Text className="text-xs font-medium text-stock-primary">
-                  Draft
-                </Text>
-              </View>
-            </View>
-
-            <Text className="text-xs text-stock-muted">
-              Started {formatDate(activeDraft.openingDate)}
-            </Text>
-
-            <Text className="text-sm text-stock-muted">
-              {countedLocations} of {LOCATIONS.length} locations counted
-            </Text>
-
-            {/* Progress Bar */}
-            <View className="h-2 bg-stock-secondary rounded-full overflow-hidden">
-              <View
-                className="h-full bg-stock-primary rounded-full"
-                style={{ width: `${progress}%` }}
-              />
-            </View>
-
-            <Button
-              className="bg-stock-secondary rounded-xl"
-              onPress={() => router.push('/(tabs)/stock-count')}
-            >
-              <Ionicons
-                name="arrow-forward-outline"
-                size={20}
-                color="#19233C"
-              />
-
-              <Button.Label className="text-stock-primary font-semibold">
-                Continue Draft
-              </Button.Label>
-            </Button>
-          </View>
-        ) : (
-          <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
             <View className="flex-row items-center gap-3">
+
               <View className="bg-stock-secondary rounded-xl p-3">
                 <Ionicons
-                  name="clipboard-outline"
+                  name="cube-outline"
                   size={24}
                   color="#19233C"
                 />
@@ -361,17 +348,178 @@ export default function HomeScreen() {
 
               <View className="flex-1">
                 <Text className="text-base font-semibold text-stock-primary">
-                  No active stocktake
+                  Deliveries
                 </Text>
 
-                <Text className="text-sm text-stock-muted mt-1">
-                  Start a new stocktake when you're ready.
+                <Text className="text-xs text-stock-muted mt-1">
+                  Record stock received from suppliers.
                 </Text>
               </View>
-            </View>
-          </View>
-        )}
 
+            </View>
+
+            <Button
+              className="bg-stock-secondary rounded-xl"
+              onPress={() => router.push('../deliveries')}
+            >
+              <Ionicons
+                name="add-circle-outline"
+                size={20}
+                color="#19233C"
+              />
+
+              <Button.Label className="text-stock-primary font-semibold">
+                Record Delivery
+              </Button.Label>
+            </Button>
+
+          </View>
+
+
+          {/* Current Stocktake Card */}
+          {activeDraft ? (
+            <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
+
+              {/* Card header */}
+              <View className="flex-row items-center justify-between">
+                <Text className="text-base font-semibold text-stock-primary">
+                  Current stocktake
+                </Text>
+
+                <View className="bg-stock-secondary rounded-full px-3 py-1">
+                  <Text className="text-xs font-medium text-stock-primary">
+                    Draft
+                  </Text>
+                </View>
+              </View>
+
+              <Text className="text-xs text-stock-muted">
+                Started {formatDate(activeDraft.openingDate)}
+              </Text>
+
+              {/* Overall progress */}
+              <View className="flex-row items-center justify-between">
+                <Text className="text-sm text-stock-muted">
+                  Stocktake progress
+                </Text>
+
+                <Text className="text-xl font-bold text-stock-primary">
+                  {progress}%
+                </Text>
+              </View>
+
+              <Text className="text-xs text-stock-muted">
+                {totalCompletedCounts} of {totalRequiredCounts} product counts saved
+              </Text>
+
+              {/* Progress bar */}
+              <View className="h-2 bg-stock-secondary rounded-full overflow-hidden">
+                <View
+                  className="h-full bg-stock-primary rounded-full"
+                  style={{ width: `${progress}%` }}
+                />
+              </View>
+
+              {/* Location progress */}
+              <View style={{ gap: 8, marginTop: 4 }}>
+                {locationProgress.map(item => (
+                  <View
+                    key={item.location}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: '#F3F4F9',
+                      borderRadius: 12,
+                      padding: 12,
+                      gap: 10,
+                    }}
+                  >
+                    <Ionicons
+                      name={
+                        item.completed
+                          ? 'checkmark-circle'
+                          : 'location-outline'
+                      }
+                      size={22}
+                      color={
+                        item.completed
+                          ? '#16A34A'
+                          : '#19233C'
+                      }
+                    />
+
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 14,
+                        fontWeight: '500',
+                        color: '#19233C',
+                      }}
+                    >
+                      {item.location}
+                    </Text>
+
+                    <Text
+                      style={{
+                        color: item.completed
+                          ? '#16A34A'
+                          : '#687187',
+                        fontSize: 13,
+                        fontWeight: '600',
+                      }}
+                    >
+                      {item.counted}/{item.total}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <Text className="text-xs text-stock-muted">
+                {countedLocations} of {LOCATIONS.length} locations completed
+              </Text>
+
+              {/* Continue button */}
+              <Button
+                className="bg-stock-secondary rounded-xl"
+                onPress={() => router.push('/(tabs)/stock-count')}
+              >
+                <Ionicons
+                  name="arrow-forward-outline"
+                  size={20}
+                  color="#19233C"
+                />
+
+                <Button.Label className="text-stock-primary font-semibold">
+                  Continue Draft
+                </Button.Label>
+              </Button>
+
+            </View>
+          ) : (
+            <View className="bg-white rounded-2xl p-4 gap-3 border border-gray-200">
+              <View className="flex-row items-center gap-3">
+
+                <View className="bg-stock-secondary rounded-xl p-3">
+                  <Ionicons
+                    name="clipboard-outline"
+                    size={24}
+                    color="#19233C"
+                  />
+                </View>
+
+                <View className="flex-1">
+                  <Text className="text-base font-semibold text-stock-primary">
+                    No active stocktake
+                  </Text>
+
+                  <Text className="text-sm text-stock-muted mt-1">
+                    Start a new stocktake when you're ready.
+                  </Text>
+                </View>
+
+              </View>
+            </View>
+          )}
         {/* Recent Stocktakes */}
         <View className="gap-3">
           <View className="flex-row items-center justify-between">
@@ -423,8 +571,15 @@ export default function HomeScreen() {
                         )}
                       </Text>
 
-                      <Text className="text-xs text-stock-muted mt-1">
-                        {productCount} products · {locationCount} locations
+                      <Text
+                        style={{
+                          color: '#16A34A',
+                          fontSize: 12,
+                          fontWeight: '600',
+                          marginTop: 4,
+                        }}
+                      >
+                        Completed
                       </Text>
                     </View>
 
