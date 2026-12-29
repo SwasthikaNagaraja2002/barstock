@@ -19,7 +19,12 @@ import {
   ApiProduct,
   searchProducts,
 } from '../../services/productsApi';
-import { loadItems, saveItems } from '../../storage';
+import {
+  loadDeliveries,
+  loadItems,
+  loadStocktakes,
+  saveItems,
+} from '../../storage';
 import { StockItem } from '../../types';
 
 const COLORS = {
@@ -164,6 +169,78 @@ export default function CatalogueScreen() {
       openEditForm(newProduct);
     }
 
+    async function deleteProduct(product: StockItem) {
+      try {
+        const [deliveries, stocktakes] = await Promise.all([
+          loadDeliveries(),
+          loadStocktakes(),
+        ]);
+
+        const hasDeliveries = deliveries.some(
+          delivery => delivery.productId === product.id
+        );
+
+        const hasStocktakes = stocktakes.some(
+          stocktake =>
+            stocktake.counts.some(
+              count => count.productId === product.id
+            )
+        );
+
+            if (hasDeliveries || hasStocktakes) {
+              Alert.alert(
+                'Cannot delete product',
+                'This product is associated with existing deliveries or stocktakes. Deleting it would affect your stock history.'
+              );
+
+              return;
+            }
+
+            Alert.alert(
+              'Delete product',
+              `Are you sure you want to delete ${product.name}?`,
+              [
+                {
+                  text: 'Cancel',
+                  style: 'cancel',
+                },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      const items = await loadItems();
+
+                      const updatedProducts = items.filter(
+                        item => item.id !== product.id
+                      );
+
+                      await saveItems(updatedProducts);
+                      setProducts(updatedProducts);
+
+                      Alert.alert(
+                        'Product deleted',
+                        'The product has been successfully deleted.'
+                      );
+                    } catch {
+                      Alert.alert(
+                        'Error',
+                        'Unable to delete product.'
+                      );
+                    }
+                  },
+                },
+              ]
+            );
+
+  } catch {
+    Alert.alert(
+      'Error',
+      'Unable to verify product history.'
+      );   
+    }
+  }
+
     async function handleSaveProduct() {
       const size = Number(bottleSize);
       const pack = Number(caseSize);
@@ -181,6 +258,46 @@ export default function CatalogueScreen() {
       if (!Number.isInteger(pack) || pack < 1) {
         Alert.alert('Invalid case size', 'Enter the case size as a whole number.');
         return;
+      }
+      // Protect historical stock calculations
+      if (
+        editingProduct &&
+        products.some(item => item.id === editingProduct.id) &&
+        editingProduct.caseSize !== pack
+      ) {
+        try {
+          const [stocktakes, deliveries] = await Promise.all([
+            loadStocktakes(),
+            loadDeliveries(),
+          ]);
+
+          const hasStockHistory = stocktakes.some(
+            stocktake =>
+              stocktake.counts.some(
+                count => count.productId === editingProduct.id
+              )
+          );
+
+          const hasDeliveryHistory = deliveries.some(
+            delivery => delivery.productId === editingProduct.id
+          );
+
+          if (hasStockHistory || hasDeliveryHistory) {
+            Alert.alert(
+              'Cannot change case size',
+              'This product has existing stock records. Changing its case size could affect historical calculations.'
+            );
+
+            return;
+          }
+        } catch {
+          Alert.alert(
+            'Error',
+            'Unable to verify product history.'
+          );
+
+          return;
+        }
       }
 
       const product: StockItem = {
@@ -348,49 +465,77 @@ export default function CatalogueScreen() {
               </Text>
           </View>
         ) : (
-          filteredProducts.map((product) => (
-            <Pressable
-              key={product.id}
-              style={styles.productCard}
-              onPress={() => openEditForm(product)}
-            >
-              <View style={styles.productIcon}>
-                {product.imageUrl ? (
-                  <Image
-                    source={{ uri: product.imageUrl }}
-                    style={styles.productImage}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <Ionicons
-                    name="cube-outline"
-                    size={28}
-                    color={COLORS.primary}
-                  />
-                )}
+            filteredProducts.map((product) => (
+              <View
+                key={product.id}
+                style={styles.productCardContainer}
+              >
+              <View style={styles.productInfo}>
+                <View style={styles.productIcon}>
+                  {product.imageUrl ? (
+                    <Image
+                      source={{ uri: product.imageUrl }}
+                      style={styles.productImage}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <Ionicons
+                      name="cube-outline"
+                      size={28}
+                      color={COLORS.primary}
+                    />
+                  )}
               </View>
 
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.productName}>
                   {product.name}
                 </Text>
-                
+
                 <Text style={styles.subtitle}>
                   {product.category} ·{' '}
-                  {product.bottleSize ?? '—'} ml 
+                  {product.bottleSize ?? '—'} ml
                 </Text>
 
                 <Text style={styles.smallText}>
                   {product.caseSize ?? '—'} bottles per case
                 </Text>
               </View>
+            </View>
 
-              <Ionicons
-                name="chevron-forward"
-                size={22}
-                color={COLORS.muted}
-              />
-            </Pressable>
+            {/* Product Actions */}
+            <View style={styles.productActions}>
+              <Pressable
+                style={styles.editButton}
+                onPress={() => openEditForm(product)}
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={20}
+                  color={COLORS.primary}
+                />
+
+                <Text style={styles.actionText}>
+                  Edit
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.deleteButton}
+                onPress={() => deleteProduct(product)}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color="#DC2626"
+                />
+
+                <Text style={styles.deleteText}>
+                  Delete
+                </Text>
+              </Pressable>
+            </View>
+          </View>
           ))
         )}
 
@@ -517,9 +662,13 @@ export default function CatalogueScreen() {
       >
         <SafeAreaView style={styles.container}>
           <ScrollView
-            contentContainerStyle={styles.modalContent}
+            style={{ flex: 1 }}
+            automaticallyAdjustKeyboardInsets={true}
             keyboardShouldPersistTaps="handled"
-            >
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalContent}
+          >
               <View style={styles.header}>
                 <Text style={styles.sectionTitle}>
                   {editingProduct &&
@@ -797,4 +946,60 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: COLORS.primary,
   },
+  productCardContainer: {
+  backgroundColor: COLORS.white,
+  borderRadius: 18,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  padding: 14,
+  gap: 14,
+},
+
+productInfo: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 14,
+},
+
+productActions: {
+  flexDirection: 'row',
+  gap: 10,
+  borderTopWidth: 1,
+  borderTopColor: COLORS.border,
+  paddingTop: 12,
+},
+
+editButton: {
+  flex: 1,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: COLORS.light,
+  borderRadius: 12,
+  padding: 12,
+  gap: 8,
+},
+
+deleteButton: {
+  flex: 1,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: '#FEF2F2',
+  borderRadius: 12,
+  padding: 12,
+  gap: 8,
+},
+
+actionText: {
+  fontSize: 14,
+  fontWeight: '600',
+  color: COLORS.primary,
+},
+
+deleteText: {
+  fontSize: 14,
+  fontWeight: '600',
+  color: '#DC2626',
+},
 });
