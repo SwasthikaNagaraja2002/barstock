@@ -253,6 +253,30 @@ export default function DashboardScreen() {
       );
     }
 
+    // Check whether a delivery is already included
+    // in another reporting period
+    function isDeliveryIncludedElsewhere(
+      delivery: Delivery
+    ): boolean {
+      if (!openingStocktake || !closingStocktake) {
+        return false;
+      }
+
+      return deliveryReviews.some(review =>
+        review.deliveryId === delivery.id &&
+        review.decision === 'include' &&
+        review.deliveryDate === delivery.date &&
+        review.productId === delivery.productId &&
+        review.totalBottles === delivery.totalBottles &&
+        (
+          review.openingStocktakeId !==
+            openingStocktake.id ||
+          review.closingStocktakeId !==
+            closingStocktake.id
+        )
+      );
+    }
+
     // Save or reset a delivery review
     async function reviewDelivery(
       delivery: Delivery,
@@ -266,6 +290,19 @@ export default function DashboardScreen() {
         return;
       }
 
+      // Prevent duplicate delivery allocation
+      if (
+        decision === 'include' &&
+        isDeliveryIncludedElsewhere(delivery)
+      ) {
+        Alert.alert(
+          'Delivery already included',
+          'This delivery has already been included in another reporting period. Remove its previous confirmation before including it in this period.'
+        );
+
+        return;
+      }
+
       try {
         setSavingReview(true);
 
@@ -273,8 +310,10 @@ export default function DashboardScreen() {
           review =>
             !(
               review.deliveryId === delivery.id &&
-              review.openingStocktakeId === openingStocktake.id &&
-              review.closingStocktakeId === closingStocktake.id
+              review.openingStocktakeId ===
+                openingStocktake.id &&
+              review.closingStocktakeId ===
+                closingStocktake.id
             )
         );
 
@@ -291,6 +330,7 @@ export default function DashboardScreen() {
         }
 
         await saveDeliveryReviews(updatedReviews);
+
         setDeliveryReviews(updatedReviews);
       } catch {
         Alert.alert(
@@ -1415,7 +1455,23 @@ export default function DashboardScreen() {
                             Was this delivery received between the
                             opening and closing stocktakes?
                           </Text>
+                          
+                          {isDeliveryIncludedElsewhere(delivery) && (
+                            <View style={styles.noticeBox}>
+                              <Ionicons
+                                name="information-circle-outline"
+                                size={20}
+                                color={COLORS.primary}
+                              />
 
+                              <Text style={styles.noticeText}>
+                                This delivery is already included in another
+                                reporting period. Select Exclude from period
+                                to complete this review.
+                              </Text>
+                            </View>
+                          )}
+                          
                           <TouchableOpacity
                             disabled={savingReview}
                             onPress={() =>
