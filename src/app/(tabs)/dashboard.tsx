@@ -26,6 +26,7 @@ import {
   Delivery,
   DeliveryReview,
   StockItem,
+  StockLocation,
   Stocktake,
 } from '../../types';
 
@@ -69,6 +70,17 @@ export default function DashboardScreen() {
 
   const [showPeriodSelector, setShowPeriodSelector] =
     useState(false);
+  
+  const [expandedStocktakeId, setExpandedStocktakeId] =
+  useState<string | null>(null);
+
+  const [historyLocation, setHistoryLocation] =
+    useState<StockLocation | 'All locations'>(
+      'All locations'
+    );
+
+  const [historySearch, setHistorySearch] =
+    useState('');
 
   // Refresh dashboard data whenever the page opens
   useFocusEffect(
@@ -563,6 +575,109 @@ export default function DashboardScreen() {
       );
     }
 
+    // Available stocktake locations
+    const historyLocations: (
+      StockLocation | 'All locations'
+    )[] = [
+      'All locations',
+      'Upstairs Bar',
+      'Downstairs Bar',
+      'Spirit Room',
+    ];
+
+    // Expand or collapse a completed stocktake
+    function toggleStocktakeDetails(
+      stocktakeId: string
+    ) {
+      setExpandedStocktakeId(previous =>
+        previous === stocktakeId
+          ? null
+          : stocktakeId
+      );
+
+      setHistoryLocation('All locations');
+      setHistorySearch('');
+    }
+
+    // Retrieve historical counts by location
+    function getStocktakeDetails(
+      stocktake: Stocktake
+    ) {
+      const locationCounts = stocktake.counts.filter(
+        count =>
+          historyLocation === 'All locations' ||
+          count.location === historyLocation
+      );
+
+      const productIds = [
+        ...new Set(
+          locationCounts.map(count => count.productId)
+        ),
+      ];
+
+      return productIds
+        .map(productId => {
+          const product = products.find(
+            item => item.id === productId
+          );
+
+          const counts = locationCounts.filter(
+            count => count.productId === productId
+          );
+
+          const cases = counts.reduce(
+            (sum, count) => sum + count.cases,
+            0
+          );
+
+          const bottles = Number(
+            counts
+              .reduce(
+                (sum, count) => sum + count.bottles,
+                0
+              )
+              .toFixed(2)
+          );
+
+          const caseSize = product
+            ? product.caseSize ?? 1
+            : null;
+
+          const totalBottles =
+            caseSize !== null
+              ? Number(
+                  (cases * caseSize + bottles)
+                    .toFixed(2)
+                )
+              : null;
+
+          return {
+            id: productId,
+            name: product?.name ?? 'Unknown product',
+            category: product?.category ?? 'Unknown',
+            brand: product?.brand ?? '',
+            cases,
+            bottles,
+            caseSize,
+            totalBottles,
+          };
+        })
+        .filter(item => {
+          const query = historySearch
+            .trim()
+            .toLowerCase();
+
+          return (
+            item.name.toLowerCase().includes(query) ||
+            item.brand.toLowerCase().includes(query) ||
+            item.category.toLowerCase().includes(query)
+          );
+        })
+        .sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+    }
+
   // Format dates for display
   function formatDate(date: string) {
     return new Date(date).toLocaleDateString('en-IE', {
@@ -635,6 +750,9 @@ export default function DashboardScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
         {/* Page header */}
         <View style={styles.spaceBetween}>
@@ -1471,7 +1589,7 @@ export default function DashboardScreen() {
                               </Text>
                             </View>
                           )}
-                          
+
                           <TouchableOpacity
                             disabled={savingReview}
                             onPress={() =>
@@ -1594,6 +1712,7 @@ export default function DashboardScreen() {
             </Text>
           </View>
         )}
+        
         {/* Stocktake history */}
         <Text style={styles.sectionTitle}>
           Stocktake history
@@ -1601,6 +1720,9 @@ export default function DashboardScreen() {
 
         {completedStocktakes.length > 0 ? (
           completedStocktakes.map(stocktake => {
+            const isExpanded =
+              expandedStocktakeId === stocktake.id;
+
             const productCount = new Set(
               stocktake.counts.map(
                 count => count.productId
@@ -1613,45 +1735,274 @@ export default function DashboardScreen() {
               )
             ).size;
 
+            const details = isExpanded
+              ? getStocktakeDetails(stocktake)
+              : [];
+
             return (
               <View
                 key={stocktake.id}
-                style={styles.historyCard}
+                style={styles.historyExpandableCard}
               >
-                <View style={styles.iconBox}>
+                {/* Stocktake header */}
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    toggleStocktakeDetails(stocktake.id)
+                  }
+                  style={styles.historyExpandableHeader}
+                >
+                  <View style={styles.iconBox}>
+                    <Ionicons
+                      name="clipboard-outline"
+                      size={24}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={styles.historyTitle}>
+                      {formatDate(
+                        stocktake.closingDate ??
+                          stocktake.openingDate
+                      )}
+                    </Text>
+
+                    <Text style={styles.mutedText}>
+                      {productCount} products
+                      {' · '}
+                      {locationCount} locations
+                    </Text>
+
+                    <Text style={styles.completedText}>
+                      Completed
+                    </Text>
+                  </View>
+
                   <Ionicons
-                    name="checkmark-circle-outline"
-                    size={26}
+                    name={
+                      isExpanded
+                        ? 'chevron-up-outline'
+                        : 'chevron-down-outline'
+                    }
+                    size={20}
                     color={COLORS.primary}
                   />
-                </View>
+                </TouchableOpacity>
 
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={styles.historyTitle}>
-                    {formatDate(
-                      stocktake.closingDate ??
-                      stocktake.openingDate
+                {/* Expanded stocktake details */}
+                {isExpanded && (
+                  <View style={styles.historyDetails}>
+                    <Text style={styles.historyTitle}>
+                      Stocktake details
+                    </Text>
+
+                    <Text style={styles.mutedText}>
+                      Completed on{' '}
+                      {formatStocktakeDateTime(stocktake)}
+                    </Text>
+
+                    {/* Location filters */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={
+                        styles.categoryRow
+                      }
+                    >
+                      {historyLocations.map(location => (
+                        <TouchableOpacity
+                          key={location}
+                          activeOpacity={0.7}
+                          onPress={() =>
+                            setHistoryLocation(location)
+                          }
+                          style={[
+                            styles.categoryButton,
+                            historyLocation === location &&
+                              styles.categoryActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.categoryText,
+                              historyLocation === location &&
+                                styles.categoryActiveText,
+                            ]}
+                          >
+                            {location}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+
+                    {/* Search historical products */}
+                    <View style={styles.searchBox}>
+                      <Ionicons
+                        name="search-outline"
+                        size={20}
+                        color={COLORS.muted}
+                      />
+
+                      <TextInput
+                        style={styles.searchInput}
+                        placeholder="Search counted products"
+                        placeholderTextColor={COLORS.muted}
+                        value={historySearch}
+                        onChangeText={setHistorySearch}
+                        autoCorrect={false}
+                      />
+
+                      {historySearch.length > 0 && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            setHistorySearch('')
+                          }
+                        >
+                          <Ionicons
+                            name="close-circle-outline"
+                            size={20}
+                            color={COLORS.muted}
+                          />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+
+                    <Text style={styles.mutedText}>
+                      {details.length} products
+                      {' · '}
+                      {historyLocation}
+                    </Text>
+
+                    {/* Historical product counts */}
+                    {details.length > 0 ? (
+                      details.map(item => (
+                        <View
+                          key={item.id}
+                          style={styles.historyProductCard}
+                        >
+                          {/* Product information */}
+                          <View
+                            style={styles.historyProductHeader}
+                          >
+                            <View style={{ flex: 1, gap: 4 }}>
+                              <Text
+                                style={styles.historyProductName}
+                              >
+                                {item.name}
+                              </Text>
+
+                              <Text style={styles.smallText}>
+                                {item.category}
+                              </Text>
+                            </View>
+
+                            <View
+                              style={{ alignItems: 'flex-end' }}
+                            >
+                              <Text
+                                style={styles.historyProductTotal}
+                              >
+                                {item.totalBottles ?? '—'}
+                              </Text>
+
+                              <Text style={styles.smallText}>
+                                Total bottles
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Count breakdown */}
+                          <View
+                            style={styles.historyCountRow}
+                          >
+                            <View
+                              style={styles.historyCountColumn}
+                            >
+                              <Text
+                                style={styles.historyCountLabel}
+                              >
+                                Cases
+                              </Text>
+
+                              <Text
+                                style={styles.historyCountValue}
+                              >
+                                {item.cases}
+                              </Text>
+                            </View>
+
+                            <View
+                              style={styles.historyCountColumn}
+                            >
+                              <Text
+                                style={styles.historyCountLabel}
+                              >
+                                Loose bottles
+                              </Text>
+
+                              <Text
+                                style={styles.historyCountValue}
+                              >
+                                {item.bottles}
+                              </Text>
+                            </View>
+
+                            <View
+                              style={styles.historyCountColumn}
+                            >
+                              <Text
+                                style={styles.historyCountLabel}
+                              >
+                                Case size
+                              </Text>
+
+                              <Text
+                                style={styles.historyCountValue}
+                              >
+                                {item.caseSize ?? '—'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      ))
+                    ) : (
+                      <View style={styles.historyEmpty}>
+                        <Ionicons
+                          name="search-outline"
+                          size={30}
+                          color={COLORS.muted}
+                        />
+
+                        <Text style={styles.emptyText}>
+                          No counted products found.
+                        </Text>
+                      </View>
                     )}
-                  </Text>
 
-                  <Text style={styles.mutedText}>
-                    {productCount} products
-                    {' · '}
-                    {locationCount} locations
-                  </Text>
+                    {/* Read-only information */}
+                    <View style={styles.noticeBox}>
+                      <Ionicons
+                        name="lock-closed-outline"
+                        size={18}
+                        color={COLORS.primary}
+                      />
 
-                  <Text style={styles.completedText}>
-                    Completed
-                  </Text>
-                </View>
+                      <Text style={styles.noticeText}>
+                        Completed stocktakes are read-only
+                        to preserve historical stock records.
+                      </Text>
+                    </View>
+                  </View>
+                )}
               </View>
             );
           })
         ) : (
           <View style={styles.emptyCard}>
             <Ionicons
-              name="time-outline"
-              size={36}
+              name="clipboard-outline"
+              size={40}
               color={COLORS.muted}
             />
 
@@ -1660,8 +2011,7 @@ export default function DashboardScreen() {
             </Text>
 
             <Text style={styles.emptyText}>
-              Your stocktake history will appear
-              here after your first completed count.
+              Complete a stocktake to view its history.
             </Text>
           </View>
         )}
@@ -2277,5 +2627,85 @@ latestPeriodButtonText: {
   fontSize: 13,
   fontWeight: '600',
   color: COLORS.primary,
+},
+// Expandable stocktake history
+historyExpandableCard: {
+  backgroundColor: COLORS.white,
+  borderRadius: 18,
+  borderWidth: 1,
+  borderColor: COLORS.border,
+  padding: 14,
+},
+
+historyExpandableHeader: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 12,
+},
+
+historyDetails: {
+  borderTopWidth: 1,
+  borderTopColor: COLORS.border,
+  marginTop: 16,
+  paddingTop: 16,
+  gap: 14,
+},
+
+// Historical product cards
+historyProductCard: {
+  backgroundColor: COLORS.background,
+  borderRadius: 14,
+  padding: 14,
+  gap: 14,
+},
+
+historyProductHeader: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+},
+
+historyProductName: {
+  fontSize: 14,
+  fontWeight: '700',
+  color: COLORS.primary,
+},
+
+historyProductTotal: {
+  fontSize: 22,
+  fontWeight: '800',
+  color: COLORS.primary,
+},
+
+// Count breakdown
+historyCountRow: {
+  flexDirection: 'row',
+  borderTopWidth: 1,
+  borderTopColor: COLORS.border,
+  paddingTop: 12,
+  gap: 8,
+},
+
+historyCountColumn: {
+  flex: 1,
+  gap: 5,
+},
+
+historyCountLabel: {
+  fontSize: 11,
+  color: COLORS.muted,
+},
+
+historyCountValue: {
+  fontSize: 16,
+  fontWeight: '600',
+  color: COLORS.primary,
+},
+
+historyEmpty: {
+  alignItems: 'center',
+  paddingVertical: 20,
+  gap: 10,
 },
 });
