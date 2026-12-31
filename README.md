@@ -54,7 +54,6 @@ Products, stocktakes and deliveries are saved on the device and remain after the
 
 ## Links
 - GitHub repository: https://github.com/SwasthikaNagaraja2002/barstock
-- Demonstration video: [link]
 - Report: `StockSmart_CA2_Project_Report.pdf`
 
 ## References
