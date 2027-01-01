@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Delivery, StockItem, Stocktake, DeliveryReview } from './types';
+import { Delivery, DeliveryReview, StockItem, Stocktake } from './types';
 
 const KEY = 'stock_items';
 

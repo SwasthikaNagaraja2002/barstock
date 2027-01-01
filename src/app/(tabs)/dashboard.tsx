@@ -2190,7 +2190,9 @@ searchInput: {
   flex: 1,
   fontSize: 15,
   color: COLORS.primary,
-  padding: 0,
+  paddingVertical: 4,
+  paddingHorizontal: 0,
+  minHeight: 28,
 },
 
 categoryRow: {
